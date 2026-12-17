@@ -45,9 +45,12 @@ Use Python 3.11+ and the pinned `Development/requirements.txt`:
 
 ```text
 python -m unittest discover -s Development -p test_library.py -v
+python Development/mutations.py
 python Development/package.py
 ```
 
 The package command verifies XML/payload, creates a versioned embedding ZIP with commit/hash manifest, verifies its actual payload and reruns the same Lua 5.1/LuaJIT tests from the ZIP. CI performs the same checks. Native current-client behavior, full raid workload and FPS acceptance remain separate.
+
+Eight compiling behavioral mutations must be rejected on both engines. For an explicit multi-product candidate check, `Development/verify_consumers.py --wa <source-or-ZIP> --rf <Source-or-ZIP> --mrc <Source-or-ZIP> --output <receipt.json>` loads the actual embedded XML and actual ingress adapters in all six load orders. Its 156 cases test embedding/facade wiring; the products' full Runtime/task/incident/UI suites are separate gates. It requires explicit local source or installer inputs and does not fetch unreviewed peers.
 
 The initial main branch contains repository metadata; candidate code is developed on `feature/wrath-api-helper` until user acceptance. The library is independently authored MIT code; it does not embed WeakAuras, private auras or Merfin code. Public-domain LibStub is preserved separately.
