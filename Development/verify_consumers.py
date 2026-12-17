@@ -94,10 +94,10 @@ def verify(inputs):
         elif profile=='short':
             vm.execute('runConsumers({n=0});runConsumers({n=3,[2]="SPELL_DAMAGE"});assert(getterCalls==0)')
         elif profile=='minor-upgrade':
-            vm.execute('local lib=LibStub:NewLibrary("'+MAJOR+'",2);lib.MINOR=2;lib.GetContractVersion=function() return 1,2 end')
+            vm.execute('expectedMinor=LibStub("'+MAJOR+'").MINOR+1;local lib=LibStub:NewLibrary("'+MAJOR+'",expectedMinor);lib.MINOR=expectedMinor;lib.GetContractVersion=function() return 1,expectedMinor end')
             for name in order:
                 folder,_=SPECS[name];load_xml(vm,readers[name],folder+'/'+MAJOR+'.xml')
-            vm.execute('assert(LibStub("'+MAJOR+'").MINOR==2)')
+            vm.execute('assert(LibStub("'+MAJOR+'").MINOR==expectedMinor)')
         elif profile=='same-minor-repair':
             vm.execute('local a=LibStub("'+MAJOR+'");savedContract=a.GetContractVersion;a.GetContractVersion=nil;runConsumers(legacy);a.GetContractVersion=savedContract')
         elif profile=='consumer-error':
