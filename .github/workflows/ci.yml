@@ -1,0 +1,20 @@
+name: Library contract and actual package
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r Development/requirements.txt
+      - run: python -B -m unittest discover -s Development -p test_library.py -v
+      - run: python -B Development/package.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: library-embedding-kit
+          path: dist/*
+          if-no-files-found: error

@@ -1,0 +1,8 @@
+{
+  "LibStub": {
+    "version": 2,
+    "origin": "LibStub r103 (2014-10-16), preserved existing WotLK embedded snapshot",
+    "license": "Public Domain",
+    "sha256": "f378dd3e36f8c6cf6e72bdb79a41171649f59b07d6489ff3e7dab94403a2e9b1"
+  }
+}
