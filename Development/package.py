@@ -28,12 +28,15 @@ def build():
     if subprocess.check_output(['git','-C',str(ROOT),'status','--porcelain'],text=True).strip():
         raise RuntimeError('Build requires a committed, clean source tree')
     commit = subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip()
-    data = {rel:(SOURCE/rel).read_bytes() for rel in sorted(EXPECTED)}
+    # Canonical Git bytes avoid Windows autocrlf changing the declared payload.
+    data = {rel:subprocess.check_output(['git','-C',str(ROOT),'show',commit+':Source/'+MAJOR+'/'+rel]) for rel in sorted(EXPECTED)}
+    third_party = json.loads(data['THIRD_PARTY.json'])
+    assert third_party['LibStub']['sha256'] == sha(data['LibStub/LibStub.lua'])
     manifest = dict(**VERSION,source_commit=commit,payload_sha256={k:sha(v) for k,v in data.items()},
                     native_client_accepted=False,performance_qualified=False)
     data['BUILD_MANIFEST.json'] = (json.dumps(manifest,indent=2,sort_keys=True)+'\n').encode()
-    destination = ROOT/'dist'
-    destination.mkdir(exist_ok=True)
+    destination = ROOT/'dist'/('Candidate-'+commit[:12])
+    destination.mkdir(parents=True,exist_ok=True)
     path = destination/(MAJOR+'-'+VERSION['version']+'.zip')
     with zipfile.ZipFile(path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as package:
         for rel,body in sorted(data.items()):
