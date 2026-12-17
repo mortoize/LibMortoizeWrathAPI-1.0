@@ -17,6 +17,11 @@ CASES={
     'ignore_guid_rebind': ('return getUnitGUID(self, unit) == expectedGUID','return true'),
     'leak_unit_api_error': ('if not success then\n    return nil, "api-error"','if false then\n    return nil, "api-error"'),
     'lose_trailing_nil': ('return { n = select("#", ...), ... }','return { n = #{...}, ... }'),
+    'aura_reverse_source_order': ('records[index] = row','table.insert(records,1,row)'),
+    'aura_ignore_request_limit': ('for index = 1, limit do','for index = 1, math.min(limit,40) do'),
+    'aura_partial_commit': ('if status ~= "ok" or auraGetter() ~= getter then return "error" end','if false then return "error" end'),
+    'aura_skip_binding_guard': ('if not auraBindingCurrent(unit,expected,guid,exists,visible,getter) then return "error" end','if false then return "error" end'),
+    'aura_empty_is_error': ('if n <= 1 and row == nil then return "end" end','if n <= 1 and row == nil then return "error" end'),
 }
 
 def main():

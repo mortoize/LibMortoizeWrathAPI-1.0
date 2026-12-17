@@ -175,8 +175,8 @@ class ContractCases:
 
     def test_capability_is_presence_not_native_only_certification(self):
         self.run_lua('''
-        local a=library();local contract,minor=a:GetContractVersion();assert(contract==1 and minor==1)
-        local s,p,g=a:GetCapability("combatlog");assert(s=="available" and p=="legacy" and g==1)
+        local a=library();local contract,minor=a:GetContractVersion();assert(contract==1 and minor==2)
+        local s,p,g=a:GetCapability("combatlog");assert(s=="available" and p=="legacy" and g==2)
         s,p=a:GetCapability("combatlog.nativeOnly");assert(s=="absent" and p==nil)
         installNative();s,p=a:GetCapability("combatlog");assert(s=="available" and p=="native")
         s,p=a:GetCapability("combatlog.nativeOnly");assert(s=="unqualified" and p=="native")
@@ -193,7 +193,7 @@ class ContractCases:
     def test_older_minor_upgrades_same_facade_without_state_reset(self):
         self.run_lua('LibStub.minors["LibMortoizeWrathAPI-1.0"]=0;first=library();first.ownerToken={}')
         self.vm.execute(payload(MAJOR+'.lua'))
-        self.run_lua('assert(rawequal(first,library()) and first.ownerToken==library().ownerToken and library().MINOR==1)')
+        self.run_lua('assert(rawequal(first,library()) and first.ownerToken==library().ownerToken and library().MINOR==2)')
 
     def test_newer_minor_is_not_downgraded(self):
         self.run_lua('LibStub.minors["LibMortoizeWrathAPI-1.0"]=9;library().MINOR=9;library().GetContractVersion=function() return 1,9 end;first=library()')
@@ -205,15 +205,151 @@ class ContractCases:
             with self.subTest(value=value):
                 self.run_lua('saved=LibStub;LibStub='+value)
                 self.vm.execute(payload(MAJOR+'.lua'))
-                self.run_lua('LibStub=saved;assert(library().MINOR==1)')
+                self.run_lua('LibStub=saved;assert(library().MINOR==2)')
 
     def test_constructor_adds_no_unrelated_globals(self):
         self.run_lua('keys={};for k in pairs(_G) do keys[k]=true end')
         self.vm.execute(payload(MAJOR+'.lua'))
         self.run_lua('for k in pairs(_G) do assert(keys[k],k) end')
 
+class AuraCases:
+    def aura_vm(self):
+        self.run_lua('''
+        guid='owner';visible=true;exists=true;auraReads=0;rows={}
+        function UnitGUID()return guid end
+        function UnitExists()return exists end
+        function UnitIsVisible()return visible end
+        function Aura(id,name,count)
+          return {name=name or ('Aura'..id),icon=123,applications=count or 0,
+            duration=10,expirationTime=120,sourceUnit='player',isStealable=false,
+            spellId=id,auraInstanceID=id,dispelName='Magic'}
+        end
+        originalReader=function(unit,index,filter)
+          assert(unit=='player' and (filter=='HELPFUL' or filter=='HARMFUL' or filter=='PLAYER|HARMFUL'))
+          auraReads=auraReads+1;return rows[index]
+        end
+        C_UnitAuras={GetAuraDataByIndex=originalReader}
+        function Read(i,f)return library():ReadAuraByIndex('player',i or 1,f or 'HELPFUL')end
+        function Capture(n,f)return library():CaptureUnitAuras('player',f or 'HELPFUL',n==nil and 40 or n)end
+        ''')
+
+    def test_aura_capability_is_separate_and_recovers(self):
+        self.aura_vm();self.run_lua('''
+        local s,p,m=library():GetCapability('aura.ordered');assert(s=='available'and p=='native'and m==2)
+        C_UnitAuras=nil;assert(Read()=='unsupported');assert(Capture()=='unsupported')
+        C_UnitAuras={GetAuraDataByIndex=originalReader};rows[1]=Aura(1);assert(Read()=='ok')
+        ''')
+
+    def test_aura_source_order_multiplicity_filter_and_owned_records(self):
+        self.aura_vm();self.run_lua('''
+        rows={Aura(91,'Same',0),Aura(3,'Same',2),Aura(91,'Third',4)}
+        local s,x=Capture(60);assert(s=='ok'and x.count==3 and x.complete and x.limit==60 and x.guid=='owner'and x.provider=='native')
+        assert(x.records[1].spellId==91 and x.records[2].spellId==3 and x.records[3].spellId==91)
+        assert(x.records[1].applications==0 and x.records[1].isStealable==false)
+        rows[1].name='provider changed';assert(x.records[1].name=='Same');x.records[2].name='consumer changed';assert(rows[2].name=='Same')
+        local t,y=Capture(60,'PLAYER|HARMFUL');assert(t=='ok'and y.filter=='PLAYER|HARMFUL'and y.records[2].name=='Same')
+        ''')
+
+    def test_aura_empty_zero_return_and_nil_are_valid_end(self):
+        self.aura_vm();self.run_lua('''
+        assert(Read()=='end');local s,x=Capture();assert(s=='ok'and x.count==0 and x.complete)
+        C_UnitAuras.GetAuraDataByIndex=function()return end
+        assert(Read()=='end');s,x=Capture();assert(s=='ok'and x.count==0 and x.complete)
+        ''')
+
+    def test_aura_limits_have_explicit_coverage_not_universal_40(self):
+        self.aura_vm();self.run_lua('''
+        for i=1,61 do rows[i]=Aura(i)end
+        local s,x=Capture(40);assert(s=='ok'and x.count==40 and not x.complete and auraReads==40)
+        s,x=Capture(60);assert(s=='ok'and x.count==60 and not x.complete)
+        s,x=Capture(255);assert(s=='ok'and x.count==61 and x.complete and x.records[41].spellId==41)
+        rows[512]=Aura(512);assert(Read(512)=='ok')
+        ''')
+
+    def test_aura_invalid_request_never_invokes_getter(self):
+        self.aura_vm();self.run_lua('''
+        for _,n in ipairs({0,-1,.5,513,math.huge,'40',false})do assert(Capture(n)=='unsupported')end
+        assert(library():CaptureUnitAuras('', 'HELPFUL',40)=='unsupported')
+        assert(Capture(40,'UNKNOWN')=='unsupported'and auraReads==0)
+        ''')
+
+    def test_aura_remote_or_unknown_identity_uses_no_native_data(self):
+        self.aura_vm();self.run_lua('''
+        visible=false;assert(Read()=='unsupported');visible=nil;assert(Capture()=='unsupported')
+        visible=1;exists=false;assert(Read()=='unsupported');exists=1;guid=nil;assert(Capture()=='unsupported')
+        guid='owner';assert(Read()=='end');assert(auraReads==1)
+        ''')
+
+    def test_aura_missing_identity_functions_and_throw_are_safe(self):
+        self.aura_vm();self.run_lua('''
+        local old=UnitGUID;UnitGUID=nil;assert(Capture()=='unsupported')
+        UnitGUID=function()error('identity')end;assert(Capture()=='error')
+        UnitGUID=old;UnitIsVisible=function()error('visibility')end;assert(Read()=='error')
+        ''')
+
+    def test_aura_malformed_field_discards_complete_staged_query(self):
+        self.aura_vm();self.run_lua('''
+        rows={Aura(1),Aura(2)}
+        local changes={name=false,applications='2',duration=0/0,expirationTime=math.huge,
+          sourceUnit={},dispelName=false,spellId=0,icon=true,isStealable=1,auraInstanceID=-1}
+        for key,value in pairs(changes)do
+          local old=rows[2][key];rows[2][key]=value
+          local s,x=Capture();assert(s=='error'and x==nil,key);rows[2][key]=old
+        end
+        ''')
+
+    def test_aura_scalar_extra_arity_and_error_are_not_empty(self):
+        self.aura_vm();self.run_lua('''
+        for _,f in ipairs({function()return false end,function()return 1 end,function()return nil,nil end,
+          function()return Aura(1),nil end,function()error('read')end})do
+          C_UnitAuras.GetAuraDataByIndex=f;assert(Read()=='error');local s,x=Capture();assert(s=='error'and not x)
+        end
+        ''')
+
+    def test_aura_guid_rebind_and_provider_swap_discard_staged_rows(self):
+        self.aura_vm();self.run_lua('''
+        rows={Aura(1),Aura(2)}
+        C_UnitAuras.GetAuraDataByIndex=function(u,i,f)if i==2 then guid='replacement'end;return originalReader(u,i,f)end
+        local s,x=Capture();assert(s=='error'and not x)
+        guid='owner';C_UnitAuras.GetAuraDataByIndex=function(u,i,f)
+          if i==2 then C_UnitAuras.GetAuraDataByIndex=originalReader end;return originalReader(u,i,f)end
+        s,x=Capture();assert(s=='error'and not x);assert(Capture()=='ok')
+        ''')
+
+    def test_aura_identity_getter_change_is_detected(self):
+        self.aura_vm();self.run_lua('''
+        rows={Aura(1)};C_UnitAuras.GetAuraDataByIndex=function(u,i,f)
+          if i==1 then UnitGUID=function()return 'owner'end end;return originalReader(u,i,f)end
+        assert(Read()=='error');local s,x=Capture();assert(s=='error'and not x)
+        ''')
+
+    def test_aura_nested_read_does_not_replace_outer_owned_snapshot(self):
+        self.aura_vm();self.run_lua('''
+        rows={Aura(1),Aura(2)};local nested=false
+        C_UnitAuras.GetAuraDataByIndex=function(u,i,f)
+          if i==2 and not nested then nested=true;local s,x=Capture(1);assert(s=='ok'and x.records[1].spellId==1);x.records[1].spellId=99 end
+          return originalReader(u,i,f)
+        end
+        local s,x=Capture();assert(s=='ok'and x.count==2 and x.records[1].spellId==1 and x.records[2].spellId==2)
+        ''')
+
+    def test_aura_optional_fields_and_permanent_zero_are_preserved(self):
+        self.aura_vm();self.run_lua('''
+        rows={Aura(1)};rows[1].sourceUnit=nil;rows[1].dispelName=nil;rows[1].isStealable=nil;rows[1].auraInstanceID=nil
+        rows[1].duration=0;rows[1].expirationTime=0
+        local s,x=Read();assert(s=='ok'and x.duration==0 and x.expirationTime==0 and x.sourceUnit==nil and x.isStealable==nil and x.auraInstanceID==nil)
+        ''')
+
+    def test_aura_read_is_fresh_and_does_not_retain_global_cache(self):
+        self.aura_vm();self.run_lua('''
+        rows={Aura(1)};local s,x=Capture();rows[1]=Aura(2);local t,y=Capture()
+        assert(s=='ok'and t=='ok'and x.records[1].spellId==1 and y.records[1].spellId==2 and auraReads==4)
+        assert(library().auraCache==nil and library().subscriptions==nil and library().frame==nil)
+        ''')
+
+
 for _engine in ['lua51','luajit21']:
-    globals()['Test_'+_engine] = type('Test_'+_engine,(ContractCases,unittest.TestCase),{'engine':_engine})
+    globals()['Test_'+_engine] = type('Test_'+_engine,(AuraCases,ContractCases,unittest.TestCase),{'engine':_engine})
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

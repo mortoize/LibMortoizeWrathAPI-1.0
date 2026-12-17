@@ -1,8 +1,8 @@
 {
-  "version": "0.1.0-RC1",
+  "version": "0.2.0-RC1",
   "library_major": "LibMortoizeWrathAPI-1.0",
   "api_version": 1,
-  "libstub_minor": 1,
+  "libstub_minor": 2,
   "interface": 30300,
   "license": "MIT",
   "native_only_combatlog_qualified": false,

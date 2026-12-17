@@ -4,7 +4,32 @@ Shared, embeddable WrathClassicAPI compatibility helpers for original WoW 3.3.5a
 
 The library keeps capability selection and callback-local data adaptation separate from addon-owned gameplay, UI, persistence and network behavior. Legacy operation remains supported without WrathClassicAPI.
 
-Version `0.1.0-RC1`, API contract 1, LibStub minor 1. This candidate implements stateless capability, unit-binding and combat-log adapters. It creates no frames, subscriptions, timers, shared event caches or aura caches.
+Version `0.2.0-RC1`, API contract 1, LibStub minor 2. This candidate implements stateless capability, unit-binding, combat-log and ordered common-field aura adapters. It creates no frames, subscriptions, timers, shared event caches or retained aura caches.
+
+## Request-fresh aura data
+
+`ReadAuraByIndex(unit,index,filter)` returns `status,ownedRecord`. Status is
+`ok`, `end`, `unsupported` or `error`. `CaptureUnitAuras(unit,filter,limit)`
+returns `status,ownedSnapshot`; the snapshot has `records,count,limit,filter,
+guid,provider,complete`. Limits 1..512 are explicit consumer coverage, never an
+implicit universal 40-aura view. `complete=false` means the requested limit was
+reached without seeing the end, not a claim that no later aura exists.
+
+Both methods read the optional native index provider only; the consumer owns
+its complete original legacy fallback. A validated empty result is distinct
+from an API error. Unit visibility/existence/GUID and getter identity are checked
+around each request; staged partial data is discarded on failure. Records copy
+only source-ordered common fields: `name,icon,applications,dispelName,duration,
+expirationTime,sourceUnit,isStealable,spellId,auraInstanceID`. They do not invent
+rank, consolidation, boss flags, absorb points, source timestamps or history.
+
+Snapshots are caller-owned, freshly collected and safe from subsequent native
+or consumer mutation. A caller may explicitly share its snapshot within one
+synchronous request; no TTL, frame/timestamp dedupe, background listener,
+implicit cross-consumer freshness or automatic performance selection is added.
+Persistent shared caching remains conditional on measured overlap and a proven
+invalidation/lifecycle contract. Function presence is not native correctness or
+full-workload performance acceptance.
 
 ## Embedding
 
