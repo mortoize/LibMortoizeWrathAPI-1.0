@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 MAJOR = 'LibMortoizeWrathAPI-1.0'
 
 def payload(name):
+    mutant = os.environ.get('LWM_TEST_SOURCE')
+    if mutant and name == MAJOR+'.lua':
+        return Path(mutant).read_text(encoding='utf-8-sig')
     archive = os.environ.get('LWM_TEST_ARCHIVE')
     if archive:
         with zipfile.ZipFile(archive) as package:
