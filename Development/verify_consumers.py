@@ -21,11 +21,12 @@ FILES=[MAJOR+'.lua',MAJOR+'.xml','LibStub/LibStub.lua','LICENSE','THIRD_PARTY.js
 
 def reader(path):
     if path.suffix=='.zip':
-        def read(rel):
-            with zipfile.ZipFile(path) as archive:
-                assert archive.testzip() is None
-                return archive.read(rel)
-        return read
+        needed={folder+'/'+name for folder,_ in SPECS.values() for name in FILES}
+        needed.update(adapter for _,adapter in SPECS.values())
+        with zipfile.ZipFile(path) as archive:
+            assert archive.testzip() is None
+            data={rel:archive.read(rel) for rel in needed.intersection(archive.namelist())}
+        return data.__getitem__
     return lambda rel:(path/rel).read_bytes()
 
 BOOT='''
